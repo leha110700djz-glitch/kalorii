@@ -1,0 +1,82 @@
+name: kalorii
+description: >
+  Колории - Счётчик калорий с AI-распознаванием.
+  Отслеживание КБЖУ, воды, сна и персональные рекомендации.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.8.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+
+  # State Management
+  flutter_riverpod: ^2.6.1
+  riverpod: ^2.6.1
+
+  # Routing
+  go_router: ^14.7.2
+
+  # Storage
+  shared_preferences: ^2.3.4
+  flutter_secure_storage: ^9.2.4
+  hive: ^2.2.3
+  hive_flutter: ^1.1.0
+
+  # Network
+  dio: ^5.8.0
+  http: ^1.2.2
+
+  # UI Components
+  intl: any
+  google_fonts: ^6.2.1
+  percent_indicator: ^4.2.3
+  flutter_svg: ^2.0.14
+  fl_chart: ^0.69.2
+
+  # Image & Camera
+  image_picker: ^1.1.2
+  camera: ^0.11.0+2
+
+  # Firebase
+  firebase_core: ^3.15.2
+  firebase_analytics: ^11.6.0
+  firebase_crashlytics: ^4.3.10
+  firebase_messaging: ^15.2.10
+
+  # Notifications
+  flutter_local_notifications: ^18.0.1
+  timezone: ^0.9.4
+
+  # Permissions
+  permission_handler: ^11.3.1
+
+  # Voice input
+  speech_to_text: ^7.0.0
+
+  # In-App Purchase (iOS App Store)
+  in_app_purchase: ^3.2.0
+
+  # Other
+  device_info_plus: ^11.5.0
+  connectivity_plus: ^6.1.5
+  share_plus: ^11.1.0
+  url_launcher: ^6.3.1
+  package_info_plus: ^8.1.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/
+    - assets/app_icon.jpg
+    - assets/splash_logo.jpg

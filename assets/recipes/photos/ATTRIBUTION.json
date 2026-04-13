@@ -1,0 +1,158 @@
+{
+  "1": {
+    "status": "not_found"
+  },
+  "2": {
+    "status": "not_found"
+  },
+  "3": {
+    "status": "not_found"
+  },
+  "4": {
+    "status": "not_found"
+  },
+  "5": {
+    "status": "not_found"
+  },
+  "6": {
+    "status": "not_found"
+  },
+  "7": {
+    "status": "not_found"
+  },
+  "8": {
+    "status": "not_found"
+  },
+  "9": {
+    "status": "not_found"
+  },
+  "10": {
+    "status": "downloaded",
+    "file": "assets/recipes/photos/10.jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:%D0%A7%D0%B8%D0%B0_%D0%BF%D1%83%D0%B4%D0%B8%D0%BD%D0%B3_%D1%81%D0%BE_%D0%BE%D0%B2%D0%BE%D1%88%D1%98%D0%B5.jpg",
+    "image_url": "https://upload.wikimedia.org/wikipedia/commons/7/7e/%D0%A7%D0%B8%D0%B0_%D0%BF%D1%83%D0%B4%D0%B8%D0%BD%D0%B3_%D1%81%D0%BE_%D0%BE%D0%B2%D0%BE%D1%88%D1%98%D0%B5.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Daniela Eftimova",
+    "credit": "Own work"
+  },
+  "11": {
+    "status": "downloaded",
+    "file": "assets/recipes/photos/11.jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:%D0%A8%D0%B0%D0%BA%D1%88%D1%83%D0%BA%D0%B0_%D1%83_%D0%91%D0%BE%D1%80%D0%B8%D1%81%D0%BF%D0%BE%D0%BB%D1%96.jpg",
+    "image_url": "https://upload.wikimedia.org/wikipedia/commons/2/2c/%D0%A8%D0%B0%D0%BA%D1%88%D1%83%D0%BA%D0%B0_%D1%83_%D0%91%D0%BE%D1%80%D0%B8%D1%81%D0%BF%D0%BE%D0%BB%D1%96.jpg",
+    "license": "Public domain",
+    "author": "uk:User:IgorTurzh",
+    "credit": "власне фото"
+  },
+  "12": {
+    "status": "not_found"
+  },
+  "13": {
+    "status": "not_found"
+  },
+  "14": {
+    "status": "not_found"
+  },
+  "15": {
+    "status": "not_found"
+  },
+  "16": {
+    "status": "not_found"
+  },
+  "17": {
+    "status": "not_found"
+  },
+  "18": {
+    "status": "not_found"
+  },
+  "19": {
+    "status": "not_found"
+  },
+  "20": {
+    "status": "not_found"
+  },
+  "21": {
+    "status": "not_found"
+  },
+  "22": {
+    "status": "not_found"
+  },
+  "23": {
+    "status": "downloaded",
+    "file": "assets/recipes/photos/23.jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:%22Borshch%22.JPG",
+    "image_url": "https://upload.wikimedia.org/wikipedia/commons/1/1e/%22Borshch%22.JPG",
+    "license": "CC BY-SA 3.0",
+    "author": "Кулинар1952",
+    "credit": "Own work"
+  },
+  "24": {
+    "status": "downloaded",
+    "file": "assets/recipes/photos/24.jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Cuisine_foods_of_BulacanDSCN7953_13.jpg",
+    "image_url": "https://upload.wikimedia.org/wikipedia/commons/f/fd/Cuisine_foods_of_BulacanDSCN7953_13.jpg",
+    "license": "CC0",
+    "author": "Judgefloro",
+    "credit": "Own work"
+  },
+  "25": {
+    "status": "not_found"
+  },
+  "26": {
+    "status": "not_found"
+  },
+  "27": {
+    "status": "not_found"
+  },
+  "28": {
+    "status": "not_found"
+  },
+  "29": {
+    "status": "downloaded",
+    "file": "assets/recipes/photos/29.jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Fish_cakes_food_dinner.jpg",
+    "image_url": "https://upload.wikimedia.org/wikipedia/commons/f/fb/Fish_cakes_food_dinner.jpg",
+    "license": "Public domain",
+    "author": "Jon Sullivan",
+    "credit": "http://www.public-domain-image.com/public-domain-images-pictures-free-stock-photos/food-and-drink-public-domain-images-pictures/fish-cakes-food-dinner.jpg"
+  },
+  "30": {
+    "status": "not_found"
+  },
+  "51": {
+    "status": "downloaded",
+    "file": "assets/recipes/photos/51.jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:%D0%A1%D0%B0%D0%BC%D0%B0%D1%80%D0%BA%D0%B0%D0%BD%D0%B4,_%D0%BA%D0%B0%D1%84%D0%B5_%D0%9C%D0%B0%D0%B3%D0%B8%D1%81%D1%82%D1%80,_%D1%81%D1%82%D0%B5%D0%B9%D0%BA_%D0%B8%D0%B7_%D0%B3%D0%BE%D0%B2%D1%8F%D0%B4%D0%B8%D0%BD%D1%8B.jpg",
+    "image_url": "https://upload.wikimedia.org/wikipedia/commons/d/d1/%D0%A1%D0%B0%D0%BC%D0%B0%D1%80%D0%BA%D0%B0%D0%BD%D0%B4%2C_%D0%BA%D0%B0%D1%84%D0%B5_%D0%9C%D0%B0%D0%B3%D0%B8%D1%81%D1%82%D1%80%2C_%D1%81%D1%82%D0%B5%D0%B9%D0%BA_%D0%B8%D0%B7_%D0%B3%D0%BE%D0%B2%D1%8F%D0%B4%D0%B8%D0%BD%D1%8B.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Екатерина Борисова",
+    "credit": "Own work"
+  },
+  "52": {
+    "status": "not_found"
+  },
+  "76": {
+    "status": "not_found"
+  },
+  "77": {
+    "status": "not_found"
+  },
+  "91": {
+    "status": "not_found"
+  },
+  "92": {
+    "status": "not_found"
+  },
+  "106": {
+    "status": "not_found"
+  },
+  "107": {
+    "status": "downloaded",
+    "file": "assets/recipes/photos/107.jpg",
+    "source_url": "https://commons.wikimedia.org/wiki/File:%D0%93%D1%80%D0%B5%D1%87%D0%B5%D1%81%D0%BA%D0%B8%D0%B9-%D1%81%D0%B0%D0%BB%D0%B0%D1%82.jpg",
+    "image_url": "https://upload.wikimedia.org/wikipedia/commons/4/48/%D0%93%D1%80%D0%B5%D1%87%D0%B5%D1%81%D0%BA%D0%B8%D0%B9-%D1%81%D0%B0%D0%BB%D0%B0%D1%82.jpg",
+    "license": "CC BY-SA 4.0",
+    "author": "Messir",
+    "credit": "Own work"
+  }
+}

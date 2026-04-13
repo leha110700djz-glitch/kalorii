@@ -1,0 +1,109 @@
+# Flutter / Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+/build/
+build/
+.fvm/
+/coverage/
+coverage/
+*.g.dart
+*.freezed.dart
+app.*.symbols
+app.*.map.json
+migrate_working_dir/
+
+# IDE
+.idea/
+.vscode/
+*.iml
+*.iws
+*.ipr
+.atom/
+.history
+.swiftpm/
+.build/
+.buildlog/
+
+# OS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+Thumbs.db
+Desktop.ini
+.svn/
+
+# Android
+android/.gradle/
+android/local.properties
+android/captures/
+android/gradle-wrapper.jar
+/android/app/debug
+/android/app/profile
+/android/app/release
+android/key.properties
+*.jks
+*.keystore
+**/android/app/google-services.json
+
+# iOS
+**/ios/Flutter/.last_build_id
+ios/Flutter/Flutter.framework
+ios/Flutter/Flutter.podspec
+ios/Flutter/flutter_export_environment.sh
+ios/Flutter/App.framework
+ios/Flutter/flutter_assets
+ios/Flutter/Generated.xcconfig
+ios/ServiceDefinitions.json
+ios/Runner/GeneratedPluginRegistrant.*
+ios/Pods/
+ios/.symlinks/
+ios/Podfile.lock
+ios/Runner.xcworkspace/xcuserdata/
+ios/Runner.xcodeproj/xcuserdata/
+ios/Runner.xcodeproj/project.xcworkspace/xcuserdata/
+**/ios/Runner/GoogleService-Info.plist
+
+# Web
+web/flutter_service_worker.js
+
+# Misc
+*.class
+*.log
+*.pyc
+*.swp
+**/doc/api/
+
+# Python / backend
+api/__pycache__/
+api/**/__pycache__/
+api/*.pyc
+api/venv/
+api/.env
+
+# Databases
+*.db
+*.sqlite
+*.sqlite3
+
+# ML models (too large for git — hosted separately)
+*.pt
+ml/food_yolov8.pt
+food_yolov8.pt
+
+# Env & secrets
+.env
+.env.*
+!.env.example
+secrets.json
+service-account*.json
+
+# Build artifacts
+dist/
+*.apk
+*.aab
+*.ipa

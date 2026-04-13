@@ -1,0 +1,63 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: nutriscan_postgres
+    environment:
+      POSTGRES_DB: nutriscan
+      POSTGRES_USER: nutriscan_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_in_production}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    expose:
+      - "5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nutriscan_user"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - nutriscan_network
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: nutriscan_api
+    environment:
+      POSTGRES_URL: postgresql://nutriscan_user:${POSTGRES_PASSWORD:-change_me_in_production}@postgres:5432/nutriscan
+      JWT_SECRET: ${JWT_SECRET:-your-super-secret-key-change-in-production}
+      YUKASSA_SHOP_ID: ${YUKASSA_SHOP_ID:-}
+      YUKASSA_SECRET_KEY: ${YUKASSA_SECRET_KEY:-}
+    expose:
+      - "8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - nutriscan_network
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:alpine
+    container_name: nutriscan_nginx
+    ports:
+      - "1000:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./landing:/usr/share/nginx/html/landing:ro
+    depends_on:
+      - api
+    networks:
+      - nutriscan_network
+    restart: unless-stopped
+
+networks:
+  nutriscan_network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+
+
