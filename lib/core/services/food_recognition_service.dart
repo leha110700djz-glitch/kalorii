@@ -57,12 +57,12 @@ class FoodRecognitionService {
     return [];
   }
 
-  /// Direct Gemini Vision API call (requires gemini_api_key in settings).
+  /// Direct Vision API. Поддерживает OpenRouter (работает из РФ) и Gemini.
+  /// Провайдер выбирается по настройке 'ai_vision_provider': 'openrouter' | 'gemini'.
   Future<List<Map<String, dynamic>>?> _recognizeWithGemini(Uint8List imageBytes) async {
-    final apiKey = LocalStorage.getSetting('gemini_api_key', defaultValue: '') as String;
-    if (apiKey.isEmpty) return null;
-
+    final provider = LocalStorage.getSetting('ai_vision_provider', defaultValue: 'openrouter') as String;
     final base64Image = base64Encode(imageBytes);
+
     const systemPrompt =
         'Ты — эксперт-нутрициолог. Проанализируй фото еды и определи блюдо. '
         'Верни СТРОГО валидный JSON без markdown, без комментариев. Формат: '
@@ -72,39 +72,16 @@ class FoodRecognitionService {
         '"category":"meat|fish|vegetables|fruits|grains|dairy|sweets|drinks|fastfood|other"}]}. '
         'Название на русском. Возвращай 1-3 наиболее вероятных варианта.';
 
-    final url = Uri.parse(
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=$apiKey',
-    );
+    Map<String, dynamic>? parsed;
 
-    final response = await http.post(
-      url,
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({
-        'contents': [
-          {
-            'parts': [
-              {'text': systemPrompt},
-              {
-                'inline_data': {'mime_type': 'image/jpeg', 'data': base64Image},
-              },
-            ],
-          }
-        ],
-        'generationConfig': {
-          'temperature': 0.2,
-          'maxOutputTokens': 800,
-          'responseMimeType': 'application/json',
-        },
-      }),
-    ).timeout(const Duration(seconds: 30));
+    if (provider == 'openrouter') {
+      parsed = await _callOpenRouterVision(base64Image, systemPrompt);
+    } else if (provider == 'groq') {
+      parsed = await _callGroqVision(base64Image, systemPrompt);
+    } else {
+      parsed = await _callGeminiVision(base64Image, systemPrompt);
+    }
 
-    if (response.statusCode != 200) return null;
-
-    final data = jsonDecode(response.body);
-    final text = data['candidates']?[0]?['content']?['parts']?[0]?['text'] as String?;
-    if (text == null || text.isEmpty) return null;
-
-    final parsed = _parseJsonFromText(text);
     if (parsed == null) return null;
 
     final List<dynamic> preds = parsed['predictions'] as List? ?? [];
@@ -122,9 +99,154 @@ class FoodRecognitionService {
         'emoji': pm['emoji'] ?? '🍽️',
         'category': cat,
         'icon': FoodIcon.assetForCategory(cat),
-        'ai_source': 'gemini_direct',
+        'ai_source': provider,
       };
     }).toList();
+  }
+
+  /// OpenRouter — доступен из РФ, единый API ко всем моделям.
+  /// https://openrouter.ai/keys (бесплатный кредит)
+  Future<Map<String, dynamic>?> _callOpenRouterVision(String base64Image, String prompt) async {
+    final apiKey = LocalStorage.getSetting('openrouter_api_key', defaultValue: '') as String;
+    if (apiKey.isEmpty) return null;
+
+    final model = LocalStorage.getSetting(
+      'openrouter_model',
+      defaultValue: 'google/gemini-2.0-flash-exp:free',
+    ) as String;
+
+    try {
+      final response = await http.post(
+        Uri.parse('https://openrouter.ai/api/v1/chat/completions'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $apiKey',
+          'HTTP-Referer': 'https://kalorii.app',
+          'X-Title': 'Kalorii',
+        },
+        body: jsonEncode({
+          'model': model,
+          'messages': [
+            {
+              'role': 'user',
+              'content': [
+                {'type': 'text', 'text': prompt},
+                {
+                  'type': 'image_url',
+                  'image_url': {'url': 'data:image/jpeg;base64,$base64Image'},
+                },
+              ],
+            },
+          ],
+          'response_format': {'type': 'json_object'},
+          'max_tokens': 800,
+          'temperature': 0.2,
+        }),
+      ).timeout(const Duration(seconds: 45));
+
+      if (response.statusCode != 200) {
+        if (kDebugMode) print('OpenRouter ${response.statusCode}: ${response.body}');
+        return null;
+      }
+
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      final text = data['choices']?[0]?['message']?['content'] as String?;
+      if (text == null || text.isEmpty) return null;
+      return _parseJsonFromText(text);
+    } catch (e) {
+      if (kDebugMode) print('OpenRouter error: $e');
+      return null;
+    }
+  }
+
+  /// Groq — бесплатно, очень быстро. Llama 3.2 Vision.
+  /// https://console.groq.com/keys
+  Future<Map<String, dynamic>?> _callGroqVision(String base64Image, String prompt) async {
+    final apiKey = LocalStorage.getSetting('groq_api_key', defaultValue: '') as String;
+    if (apiKey.isEmpty) return null;
+
+    try {
+      final response = await http.post(
+        Uri.parse('https://api.groq.com/openai/v1/chat/completions'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $apiKey',
+        },
+        body: jsonEncode({
+          'model': 'meta-llama/llama-4-scout-17b-16e-instruct',
+          'messages': [
+            {
+              'role': 'user',
+              'content': [
+                {'type': 'text', 'text': prompt},
+                {
+                  'type': 'image_url',
+                  'image_url': {'url': 'data:image/jpeg;base64,$base64Image'},
+                },
+              ],
+            },
+          ],
+          'response_format': {'type': 'json_object'},
+          'max_tokens': 800,
+          'temperature': 0.2,
+        }),
+      ).timeout(const Duration(seconds: 30));
+
+      if (response.statusCode != 200) {
+        if (kDebugMode) print('Groq ${response.statusCode}: ${response.body}');
+        return null;
+      }
+
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      final text = data['choices']?[0]?['message']?['content'] as String?;
+      if (text == null) return null;
+      return _parseJsonFromText(text);
+    } catch (e) {
+      if (kDebugMode) print('Groq error: $e');
+      return null;
+    }
+  }
+
+  /// Прямой Gemini (не работает из РФ без VPN).
+  Future<Map<String, dynamic>?> _callGeminiVision(String base64Image, String prompt) async {
+    final apiKey = LocalStorage.getSetting('gemini_api_key', defaultValue: '') as String;
+    if (apiKey.isEmpty) return null;
+
+    try {
+      final url = Uri.parse(
+        'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=$apiKey',
+      );
+      final response = await http.post(
+        url,
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'contents': [
+            {
+              'parts': [
+                {'text': prompt},
+                {
+                  'inline_data': {'mime_type': 'image/jpeg', 'data': base64Image},
+                },
+              ],
+            }
+          ],
+          'generationConfig': {
+            'temperature': 0.2,
+            'maxOutputTokens': 800,
+            'responseMimeType': 'application/json',
+          },
+        }),
+      ).timeout(const Duration(seconds: 30));
+
+      if (response.statusCode != 200) return null;
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      final text = data['candidates']?[0]?['content']?['parts']?[0]?['text'] as String?;
+      if (text == null) return null;
+      return _parseJsonFromText(text);
+    } catch (e) {
+      if (kDebugMode) print('Gemini error: $e');
+      return null;
+    }
   }
 
   Map<String, dynamic>? _parseJsonFromText(String text) {
@@ -229,69 +351,39 @@ class FoodRecognitionService {
       if (kDebugMode) print('Label scan backend error: $e');
     }
 
-    // 2. Direct Gemini fallback
-    final apiKey = LocalStorage.getSetting('gemini_api_key', defaultValue: '') as String;
-    if (apiKey.isEmpty) return null;
+    // 2. Direct Vision API fallback (OpenRouter / Groq / Gemini)
+    final provider = LocalStorage.getSetting('ai_vision_provider', defaultValue: 'openrouter') as String;
+    final base64Image = base64Encode(imageBytes);
+    const systemPrompt =
+        'Проанализируй фото этикетки продукта. Найди КБЖУ на 100г. '
+        'Верни СТРОГО валидный JSON без markdown: '
+        '{"name":"название","calories":X,"proteins":X,"fats":X,"carbs":X,'
+        '"portion":100,"confidence":0_до_100,"category":"other","emoji":"🏷️"}. '
+        'Если данные не читаются — confidence=0.';
 
-    try {
-      final base64Image = base64Encode(imageBytes);
-      const systemPrompt =
-          'Проанализируй фото этикетки продукта. Найди КБЖУ на 100г. '
-          'Верни СТРОГО валидный JSON без markdown: '
-          '{"name":"название","calories":X,"proteins":X,"fats":X,"carbs":X,'
-          '"portion":100,"confidence":0_до_100,"category":"other","emoji":"🏷️"}. '
-          'Если данные не читаются — confidence=0.';
-
-      final url = Uri.parse(
-        'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=$apiKey',
-      );
-      final response = await http.post(
-        url,
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'contents': [
-            {
-              'parts': [
-                {'text': systemPrompt},
-                {
-                  'inline_data': {'mime_type': 'image/jpeg', 'data': base64Image},
-                },
-              ],
-            }
-          ],
-          'generationConfig': {
-            'temperature': 0.1,
-            'maxOutputTokens': 400,
-            'responseMimeType': 'application/json',
-          },
-        }),
-      ).timeout(const Duration(seconds: 30));
-
-      if (response.statusCode != 200) return null;
-      final data = jsonDecode(response.body);
-      final text = data['candidates']?[0]?['content']?['parts']?[0]?['text'] as String?;
-      if (text == null) return null;
-
-      final parsed = _parseJsonFromText(text);
-      if (parsed == null) return null;
-
-      final cat = (parsed['category'] ?? 'other').toString();
-      return {
-        'name': parsed['name'] ?? 'Продукт с этикетки',
-        'calories': (parsed['calories'] as num?)?.toDouble() ?? 0.0,
-        'proteins': (parsed['proteins'] as num?)?.toDouble() ?? 0.0,
-        'fats': (parsed['fats'] as num?)?.toDouble() ?? 0.0,
-        'carbs': (parsed['carbs'] as num?)?.toDouble() ?? 0.0,
-        'portion': (parsed['portion'] as num?)?.toInt() ?? 100,
-        'confidence': ((parsed['confidence'] as num?)?.toInt() ?? 70).clamp(0, 100),
-        'category': cat,
-        'icon': FoodIcon.assetForCategory(cat),
-        'emoji': parsed['emoji'] ?? '🏷️',
-      };
-    } catch (e) {
-      if (kDebugMode) print('Gemini label scan error: $e');
+    Map<String, dynamic>? parsed;
+    if (provider == 'openrouter') {
+      parsed = await _callOpenRouterVision(base64Image, systemPrompt);
+    } else if (provider == 'groq') {
+      parsed = await _callGroqVision(base64Image, systemPrompt);
+    } else {
+      parsed = await _callGeminiVision(base64Image, systemPrompt);
     }
-    return null;
+    if (parsed == null) return null;
+
+    final cat = (parsed['category'] ?? 'other').toString();
+    return {
+      'name': parsed['name'] ?? 'Продукт с этикетки',
+      'calories': (parsed['calories'] as num?)?.toDouble() ?? 0.0,
+      'proteins': (parsed['proteins'] as num?)?.toDouble() ?? 0.0,
+      'fats': (parsed['fats'] as num?)?.toDouble() ?? 0.0,
+      'carbs': (parsed['carbs'] as num?)?.toDouble() ?? 0.0,
+      'portion': (parsed['portion'] as num?)?.toInt() ?? 100,
+      'confidence': ((parsed['confidence'] as num?)?.toInt() ?? 70).clamp(0, 100),
+      'category': cat,
+      'icon': FoodIcon.assetForCategory(cat),
+      'emoji': parsed['emoji'] ?? '🏷️',
+    };
   }
 
   void improveFromFeedback({

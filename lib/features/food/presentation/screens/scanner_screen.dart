@@ -437,7 +437,10 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
 
   Widget _buildResults(bool isDark) {
     if (_results != null && _results!.isEmpty) {
-      final hasKey = (LocalStorage.getSetting('gemini_api_key', defaultValue: '') as String).isNotEmpty;
+      final hasKey =
+          (LocalStorage.getSetting('openrouter_api_key', defaultValue: '') as String).isNotEmpty ||
+              (LocalStorage.getSetting('groq_api_key', defaultValue: '') as String).isNotEmpty ||
+              (LocalStorage.getSetting('gemini_api_key', defaultValue: '') as String).isNotEmpty;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -464,7 +467,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
           Text(
             hasKey
                 ? 'Попробуйте перефотографировать (лучше свет, ближе к продукту) или добавьте продукт вручную.'
-                : 'Добавьте бесплатный Gemini API ключ в Настройках, чтобы AI-сканер заработал. Ключ можно получить на aistudio.google.com/apikey за 30 секунд.',
+                : 'Добавьте API ключ в Настройках — рекомендуем OpenRouter (openrouter.ai/keys) или Groq (console.groq.com/keys). Оба бесплатные и работают из РФ без VPN.',
             style: TextStyle(color: AppTheme.getTextMuted(context), fontSize: 13),
           ),
           const SizedBox(height: 16),

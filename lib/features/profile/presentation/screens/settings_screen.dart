@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/storage/local_storage.dart';
@@ -15,7 +16,10 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   late List<String> _order;
   late Map<String, bool> _enabled;
+  final TextEditingController _openrouterKeyController = TextEditingController();
+  final TextEditingController _groqKeyController = TextEditingController();
   final TextEditingController _geminiKeyController = TextEditingController();
+  String _visionProvider = 'openrouter';
   bool _obscureKey = true;
 
   static const _allMetrics = <String, _MetricMeta>{
@@ -47,11 +51,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
       for (final k in _allMetrics.keys) k: (rawEnabled[k] as bool?) ?? true,
     };
 
+    _openrouterKeyController.text = LocalStorage.getSetting('openrouter_api_key', defaultValue: '') as String;
+    _groqKeyController.text = LocalStorage.getSetting('groq_api_key', defaultValue: '') as String;
     _geminiKeyController.text = LocalStorage.getSetting('gemini_api_key', defaultValue: '') as String;
+    _visionProvider = LocalStorage.getSetting('ai_vision_provider', defaultValue: 'openrouter') as String;
   }
 
   @override
   void dispose() {
+    _openrouterKeyController.dispose();
+    _groqKeyController.dispose();
     _geminiKeyController.dispose();
     super.dispose();
   }
@@ -149,8 +158,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           const SizedBox(height: 18),
-          _sectionHeader('AI-сканер',
-              'Введите свой Gemini API ключ для работы сканера еды и этикеток.\nПолучить: https://aistudio.google.com/apikey (бесплатно).'),
+          _sectionHeader(
+              'AI-сканер',
+              'Выберите провайдер и введите API ключ. OpenRouter и Groq работают из РФ без VPN.'),
           const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.all(14),
@@ -161,48 +171,77 @@ class _SettingsScreenState extends State<SettingsScreen> {
               boxShadow: AppTheme.shadowSm,
             ),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                TextField(
-                  controller: _geminiKeyController,
-                  obscureText: _obscureKey,
-                  decoration: InputDecoration(
-                    labelText: 'Gemini API ключ',
-                    hintText: 'AIzaSy...',
-                    prefixIcon: const Icon(Icons.vpn_key_rounded, size: 20),
-                    suffixIcon: IconButton(
-                      icon: Icon(_obscureKey ? Icons.visibility : Icons.visibility_off, size: 18),
-                      onPressed: () => setState(() => _obscureKey = !_obscureKey),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Row(
+                const Text('Провайдер', style: TextStyle(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
                   children: [
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: () async {
-                          await LocalStorage.setSetting('gemini_api_key', _geminiKeyController.text.trim());
-                          if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Ключ сохранён. Сканер готов к работе.')),
-                            );
-                          }
-                        },
-                        icon: const Icon(Icons.save_rounded, size: 18),
-                        label: const Text('Сохранить'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    OutlinedButton(
-                      onPressed: () async {
-                        _geminiKeyController.clear();
-                        await LocalStorage.setSetting('gemini_api_key', '');
-                        if (mounted) setState(() {});
+                    ChoiceChip(
+                      label: const Text('OpenRouter 🇷🇺'),
+                      selected: _visionProvider == 'openrouter',
+                      onSelected: (_) async {
+                        setState(() => _visionProvider = 'openrouter');
+                        await LocalStorage.setSetting('ai_vision_provider', 'openrouter');
                       },
-                      child: const Text('Очистить'),
+                    ),
+                    ChoiceChip(
+                      label: const Text('Groq 🇷🇺'),
+                      selected: _visionProvider == 'groq',
+                      onSelected: (_) async {
+                        setState(() => _visionProvider = 'groq');
+                        await LocalStorage.setSetting('ai_vision_provider', 'groq');
+                      },
+                    ),
+                    ChoiceChip(
+                      label: const Text('Gemini (VPN)'),
+                      selected: _visionProvider == 'gemini',
+                      onSelected: (_) async {
+                        setState(() => _visionProvider = 'gemini');
+                        await LocalStorage.setSetting('ai_vision_provider', 'gemini');
+                      },
                     ),
                   ],
                 ),
+                const SizedBox(height: 14),
+                if (_visionProvider == 'openrouter') ...[
+                  _helpLink(
+                    'Получить ключ OpenRouter (бесплатно): openrouter.ai/keys',
+                    'https://openrouter.ai/keys',
+                  ),
+                  const SizedBox(height: 8),
+                  _keyField(
+                    controller: _openrouterKeyController,
+                    label: 'OpenRouter API ключ',
+                    hint: 'sk-or-v1-...',
+                    storageKey: 'openrouter_api_key',
+                  ),
+                ] else if (_visionProvider == 'groq') ...[
+                  _helpLink(
+                    'Получить ключ Groq (бесплатно): console.groq.com/keys',
+                    'https://console.groq.com/keys',
+                  ),
+                  const SizedBox(height: 8),
+                  _keyField(
+                    controller: _groqKeyController,
+                    label: 'Groq API ключ',
+                    hint: 'gsk_...',
+                    storageKey: 'groq_api_key',
+                  ),
+                ] else ...[
+                  _helpLink(
+                    'Требует VPN. Получить: aistudio.google.com/apikey',
+                    'https://aistudio.google.com/apikey',
+                  ),
+                  const SizedBox(height: 8),
+                  _keyField(
+                    controller: _geminiKeyController,
+                    label: 'Gemini API ключ',
+                    hint: 'AIzaSy...',
+                    storageKey: 'gemini_api_key',
+                  ),
+                ],
               ],
             ),
           ),
@@ -210,6 +249,88 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _sectionHeader('Подписка', 'Оплата подписки открывается во внешнем браузере (карта/СБП через YooKassa).'),
         ],
       ),
+    );
+  }
+
+  Widget _helpLink(String text, String url) {
+    return InkWell(
+      onTap: () async {
+        await Clipboard.setData(ClipboardData(text: url));
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Ссылка скопирована: $url')),
+          );
+        }
+      },
+      child: Row(
+        children: [
+          Icon(Icons.link_rounded, size: 16, color: AppTheme.primaryColor),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                color: AppTheme.primaryColor,
+                fontSize: 12,
+                decoration: TextDecoration.underline,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _keyField({
+    required TextEditingController controller,
+    required String label,
+    required String hint,
+    required String storageKey,
+  }) {
+    return Column(
+      children: [
+        TextField(
+          controller: controller,
+          obscureText: _obscureKey,
+          decoration: InputDecoration(
+            labelText: label,
+            hintText: hint,
+            prefixIcon: const Icon(Icons.vpn_key_rounded, size: 20),
+            suffixIcon: IconButton(
+              icon: Icon(_obscureKey ? Icons.visibility : Icons.visibility_off, size: 18),
+              onPressed: () => setState(() => _obscureKey = !_obscureKey),
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: ElevatedButton.icon(
+                onPressed: () async {
+                  await LocalStorage.setSetting(storageKey, controller.text.trim());
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Ключ сохранён. Сканер готов к работе.')),
+                    );
+                  }
+                },
+                icon: const Icon(Icons.save_rounded, size: 18),
+                label: const Text('Сохранить'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            OutlinedButton(
+              onPressed: () async {
+                controller.clear();
+                await LocalStorage.setSetting(storageKey, '');
+                if (mounted) setState(() {});
+              },
+              child: const Text('Очистить'),
+            ),
+          ],
+        ),
+      ],
     );
   }
 
