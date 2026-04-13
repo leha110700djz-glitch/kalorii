@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../../home/providers/nutrition_provider.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/food_icon.dart';
+import '../../../../core/widgets/network_food_image.dart';
 import '../../../../core/storage/local_storage.dart';
 
 class DiaryScreen extends ConsumerStatefulWidget {
@@ -438,11 +439,11 @@ class _DiaryEntryRow extends StatelessWidget {
         ),
         child: Row(
           children: [
-            FoodIcon(
+            NetworkFoodImage(
+              name: entry['name']?.toString() ?? 'Еда',
               category: entry['category']?.toString(),
-              assetPath: entry['icon']?.toString(),
-              size: 20,
-              withBackground: true,
+              size: 44,
+              borderRadius: 10,
             ),
             const SizedBox(width: 10),
             Expanded(

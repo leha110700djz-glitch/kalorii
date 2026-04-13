@@ -9,6 +9,7 @@ import '../../models/meal_plan.dart';
 import '../../services/meal_plan_from_recipes.dart';
 import '../../../../core/widgets/food_icon.dart';
 import '../../../../core/widgets/generated_food_image.dart';
+import '../../../../core/widgets/network_food_image.dart';
 
 // ── Plan type enum for the chip selector ──
 enum PlanType {
@@ -481,17 +482,11 @@ class _MealPlanScreenState extends ConsumerState<MealPlanScreen> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SizedBox(
-                  width: 56,
-                  height: 56,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-                    child: GeneratedFoodImage(
-                      title: meal.recipeName,
-                      category: meal.mealType,
-                      borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-                    ),
-                  ),
+                NetworkFoodImage(
+                  name: meal.recipeName,
+                  category: meal.mealType,
+                  size: 56,
+                  borderRadius: AppTheme.radiusMd,
                 ),
                 const SizedBox(width: 12),
                 Expanded(

@@ -10,6 +10,7 @@ import '../../../../core/storage/local_storage.dart';
 import '../../providers/nutrition_provider.dart';
 import '../../../../core/widgets/app_icon_badge.dart';
 import '../../../../core/widgets/food_icon.dart';
+import '../../../../core/widgets/network_food_image.dart';
 import '../../../subscription/providers/subscription_provider.dart';
 
 class HomeScreen extends ConsumerWidget {
@@ -1174,11 +1175,11 @@ class _FoodEntryItem extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Row(
         children: [
-          FoodIcon(
+          NetworkFoodImage(
+            name: entry['name']?.toString() ?? 'Еда',
             category: entry['category']?.toString(),
-            assetPath: entry['icon']?.toString(),
-            size: 28,
-            withBackground: true,
+            size: 44,
+            borderRadius: 10,
           ),
           const SizedBox(width: 12),
           Expanded(

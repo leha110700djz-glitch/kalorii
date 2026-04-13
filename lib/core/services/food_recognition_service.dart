@@ -69,13 +69,20 @@ class FoodRecognitionService {
     final base64Image = base64Encode(imageBytes);
 
     const systemPrompt =
-        'Ты — эксперт-нутрициолог. Проанализируй фото еды и определи блюдо. '
-        'Верни СТРОГО валидный JSON без markdown, без комментариев. Формат: '
+        'Ты — эксперт-нутрициолог. Проанализируй фото еды.\n'
+        'Шаги:\n'
+        '1) Определи блюдо (название на русском)\n'
+        '2) Оцени ВИДИМУЮ массу порции на фото в граммах по размеру относительно тарелки/приборов/упаковки. '
+        'Если видишь несколько штук (сырники, котлеты, пельмени) — посчитай их и умножь на типичный вес одной штуки. '
+        'Если есть гарнир/соус — включи их в общую массу. Будь реалистом: не ставь всегда 100г.\n'
+        '3) Верни КБЖУ на 100г (стандартные справочные значения).\n\n'
+        'Верни СТРОГО валидный JSON без markdown, без комментариев. Формат:\n'
         '{"predictions":[{"food_name":"название","calories":кал_на_100г,'
         '"proteins":белки_на_100г,"fats":жиры_на_100г,"carbs":углеводы_на_100г,'
-        '"portion":вес_порции_г,"confidence":0_до_100,"emoji":"🍽️",'
-        '"category":"meat|fish|vegetables|fruits|grains|dairy|sweets|drinks|fastfood|other"}]}. '
-        'Название на русском. Возвращай 1-3 наиболее вероятных варианта.';
+        '"portion":видимая_масса_порции_в_граммах,"portion_note":"краткое объяснение оценки массы",'
+        '"confidence":0_до_100,"emoji":"🍽️",'
+        '"category":"meat|fish|vegetables|fruits|grains|dairy|sweets|drinks|fastfood|other"}]}\n'
+        'Возвращай 1-3 наиболее вероятных варианта.';
 
     Map<String, dynamic>? parsed;
 
@@ -100,6 +107,7 @@ class FoodRecognitionService {
         'fats': (pm['fats'] as num?)?.toDouble() ?? 5.0,
         'carbs': (pm['carbs'] as num?)?.toDouble() ?? 15.0,
         'portion': (pm['portion'] as num?)?.toInt() ?? 100,
+        'portion_note': (pm['portion_note'] ?? '').toString(),
         'confidence': ((pm['confidence'] as num?)?.toInt() ?? 75).clamp(0, 100),
         'emoji': pm['emoji'] ?? '🍽️',
         'category': cat,

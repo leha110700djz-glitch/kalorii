@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/services/food_recognition_service.dart';
 import '../../../../core/widgets/food_icon.dart';
+import '../../../../core/widgets/network_food_image.dart';
 import '../../../../core/widgets/app_icon_badge.dart';
 import '../../../home/providers/nutrition_provider.dart';
 import '../../../subscription/providers/subscription_provider.dart';
@@ -107,7 +108,21 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
     }
   }
 
-  void _addFood(Map<String, dynamic> food) {
+  Future<void> _addFood(Map<String, dynamic> food) async {
+    // Открываем редактор порции (чтобы пользователь мог поправить массу)
+    final confirmed = await showModalBottomSheet<int>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: AppTheme.getSurfaceColor(context),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) => _PortionEditorSheet(food: food),
+    );
+
+    if (confirmed == null) return; // отменили
+
     final pendingMealType = LocalStorage.getSetting('pending_meal_type', defaultValue: null) as String?;
     final merged = {
       ...food,
@@ -116,8 +131,9 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
     if (pendingMealType != null) {
       LocalStorage.setSetting('pending_meal_type', null);
     }
-    ref.read(nutritionProvider.notifier).addFood(merged, merged['portion'] ?? 100);
+    ref.read(nutritionProvider.notifier).addFood(merged, confirmed);
 
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Row(
@@ -129,14 +145,12 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
               withBackground: false,
             ),
             const SizedBox(width: 8),
-            Expanded(child: Text('${food['name']} добавлено', overflow: TextOverflow.ellipsis)),
+            Expanded(child: Text('${food['name']} · ${confirmed}г добавлено', overflow: TextOverflow.ellipsis)),
           ],
         ),
         backgroundColor: AppTheme.success,
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
     );
 
@@ -661,11 +675,11 @@ class _ResultCard extends StatelessWidget {
         ),
         child: Row(
           children: [
-            FoodIcon(
+            NetworkFoodImage(
+              name: food['name']?.toString() ?? 'Продукт',
               category: food['category']?.toString(),
-              assetPath: food['icon']?.toString(),
-              size: 28,
-              withBackground: true,
+              size: 48,
+              borderRadius: 10,
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -774,6 +788,181 @@ class _ConfidenceBadge extends StatelessWidget {
           Text('$confidence%', style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w600)),
         ],
       ),
+    );
+  }
+}
+
+/// Нижний лист для подтверждения/редактирования массы порции перед добавлением.
+class _PortionEditorSheet extends StatefulWidget {
+  final Map<String, dynamic> food;
+  const _PortionEditorSheet({required this.food});
+
+  @override
+  State<_PortionEditorSheet> createState() => _PortionEditorSheetState();
+}
+
+class _PortionEditorSheetState extends State<_PortionEditorSheet> {
+  late int _portion;
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _portion = (widget.food['portion'] as num?)?.toInt() ?? 100;
+    _controller = TextEditingController(text: _portion.toString());
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _setPortion(int v) {
+    final clamped = v.clamp(1, 5000);
+    setState(() {
+      _portion = clamped;
+      _controller.text = clamped.toString();
+    });
+  }
+
+  int _calcFromBase(String key) {
+    final per100 = (widget.food[key] as num?)?.toDouble() ?? 0;
+    return (per100 * _portion / 100).round();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final portionNote = (widget.food['portion_note'] ?? '').toString();
+    final calories = _calcFromBase('calories');
+    final proteins = _calcFromBase('proteins');
+    final fats = _calcFromBase('fats');
+    final carbs = _calcFromBase('carbs');
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 20,
+        right: 20,
+        top: 8,
+        bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            widget.food['name']?.toString() ?? 'Продукт',
+            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18),
+          ),
+          if (portionNote.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Icon(Icons.auto_awesome_rounded, size: 14, color: AppTheme.getTextMuted(context)),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'AI оценил: $portionNote',
+                    style: TextStyle(fontSize: 12, color: AppTheme.getTextMuted(context)),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 18),
+          const Text('Масса порции', style: TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              IconButton.filledTonal(
+                onPressed: () => _setPortion(_portion - 10),
+                icon: const Icon(Icons.remove_rounded),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                  controller: _controller,
+                  keyboardType: TextInputType.number,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
+                  decoration: const InputDecoration(
+                    suffixText: 'г',
+                    border: OutlineInputBorder(),
+                  ),
+                  onChanged: (v) {
+                    final n = int.tryParse(v);
+                    if (n != null) setState(() => _portion = n.clamp(1, 5000));
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton.filledTonal(
+                onPressed: () => _setPortion(_portion + 10),
+                icon: const Icon(Icons.add_rounded),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 6,
+            children: [50, 100, 150, 200, 250, 300, 500]
+                .map((v) => ChoiceChip(
+                      label: Text('${v}г'),
+                      selected: _portion == v,
+                      onSelected: (_) => _setPortion(v),
+                    ))
+                .toList(),
+          ),
+          const SizedBox(height: 20),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: AppTheme.primaryColor.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                _macro('Ккал', '$calories', AppTheme.primaryColor),
+                _macro('Б', '${proteins}г', AppTheme.proteinColor),
+                _macro('Ж', '${fats}г', AppTheme.fatColor),
+                _macro('У', '${carbs}г', AppTheme.carbsColor),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () => Navigator.pop(context),
+                  style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
+                  child: const Text('Отмена'),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                flex: 2,
+                child: ElevatedButton.icon(
+                  onPressed: () => Navigator.pop(context, _portion),
+                  icon: const Icon(Icons.check_rounded),
+                  label: Text('Добавить $_portion г'),
+                  style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _macro(String label, String value, Color color) {
+    return Column(
+      children: [
+        Text(label, style: TextStyle(fontSize: 11, color: AppTheme.getTextMuted(context))),
+        const SizedBox(height: 2),
+        Text(value, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: color)),
+      ],
     );
   }
 }

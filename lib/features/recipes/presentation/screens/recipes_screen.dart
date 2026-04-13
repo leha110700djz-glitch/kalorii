@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/generated_food_image.dart';
+import '../../../../core/widgets/network_food_image.dart';
 import '../../../../core/data/recipe_image_map.dart';
 import '../../providers/recipes_provider.dart';
 import '../../models/recipe.dart';
@@ -531,12 +532,19 @@ class _RecipeCover extends StatelessWidget {
         ),
       );
     }
-    return GeneratedFoodImage(
-      title: title,
-      category: category,
-      width: double.infinity,
-      height: height,
+    return ClipRRect(
       borderRadius: borderRadius,
+      child: SizedBox(
+        width: double.infinity,
+        height: height,
+        child: NetworkFoodImage(
+          name: title,
+          category: category,
+          size: height ?? 120,
+          borderRadius: 0,
+          fit: BoxFit.cover,
+        ),
+      ),
     );
   }
 }
