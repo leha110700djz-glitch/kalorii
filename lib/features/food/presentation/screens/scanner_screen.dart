@@ -441,6 +441,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
           (LocalStorage.getSetting('openrouter_api_key', defaultValue: '') as String).isNotEmpty ||
               (LocalStorage.getSetting('groq_api_key', defaultValue: '') as String).isNotEmpty ||
               (LocalStorage.getSetting('gemini_api_key', defaultValue: '') as String).isNotEmpty;
+      final lastError = ref.read(foodRecognitionServiceProvider).lastError;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -470,6 +471,21 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
                 : 'Добавьте API ключ в Настройках — рекомендуем OpenRouter (openrouter.ai/keys) или Groq (console.groq.com/keys). Оба бесплатные и работают из РФ без VPN.',
             style: TextStyle(color: AppTheme.getTextMuted(context), fontSize: 13),
           ),
+          if (lastError != null && lastError.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppTheme.error.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: AppTheme.error.withValues(alpha: 0.3)),
+              ),
+              child: SelectableText(
+                lastError,
+                style: const TextStyle(fontSize: 11, color: AppTheme.error, fontFamily: 'monospace'),
+              ),
+            ),
+          ],
           const SizedBox(height: 16),
           if (!hasKey)
             SizedBox(

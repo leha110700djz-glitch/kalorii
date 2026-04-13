@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(export PATH=\"/c/Users/A/Desktop/наработки/flutter/flutter/bin:$PATH\")",
+      "Bash(flutter build:*)"
+    ]
+  }
+}

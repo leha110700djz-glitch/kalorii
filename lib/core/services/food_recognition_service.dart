@@ -13,6 +13,10 @@ import '../widgets/food_icon.dart';
 class FoodRecognitionService {
   bool _isModelLoaded = false;
   final Map<String, List<Map<String, dynamic>>> _cache = {};
+  String? _lastError;
+
+  /// Последняя ошибка распознавания (показывается на сканере).
+  String? get lastError => _lastError;
 
   Future<void> loadModel() async {
     if (_isModelLoaded) return;
@@ -27,6 +31,7 @@ class FoodRecognitionService {
       await loadModel();
     }
 
+    _lastError = null;
     final key = cacheKey ?? imageBytes.hashCode.toString();
     if (_cache.containsKey(key)) {
       return _cache[key]!;
@@ -108,7 +113,10 @@ class FoodRecognitionService {
   /// https://openrouter.ai/keys (бесплатный кредит)
   Future<Map<String, dynamic>?> _callOpenRouterVision(String base64Image, String prompt) async {
     final apiKey = LocalStorage.getSetting('openrouter_api_key', defaultValue: '') as String;
-    if (apiKey.isEmpty) return null;
+    if (apiKey.isEmpty) {
+      _lastError = 'OpenRouter ключ не задан. Настройки → AI-сканер → OpenRouter.';
+      return null;
+    }
 
     final model = LocalStorage.getSetting(
       'openrouter_model',
@@ -145,25 +153,45 @@ class FoodRecognitionService {
       ).timeout(const Duration(seconds: 45));
 
       if (response.statusCode != 200) {
-        if (kDebugMode) print('OpenRouter ${response.statusCode}: ${response.body}');
+        final body = utf8.decode(response.bodyBytes);
+        _lastError = 'OpenRouter ${response.statusCode}: ${_shortError(body)}';
+        if (kDebugMode) print(_lastError);
         return null;
       }
 
       final data = jsonDecode(utf8.decode(response.bodyBytes));
       final text = data['choices']?[0]?['message']?['content'] as String?;
-      if (text == null || text.isEmpty) return null;
-      return _parseJsonFromText(text);
+      if (text == null || text.isEmpty) {
+        _lastError = 'OpenRouter: пустой ответ';
+        return null;
+      }
+      final parsed = _parseJsonFromText(text);
+      if (parsed == null) {
+        _lastError = 'OpenRouter вернул не-JSON';
+      }
+      return parsed;
     } catch (e) {
-      if (kDebugMode) print('OpenRouter error: $e');
+      _lastError = 'OpenRouter error: $e';
+      if (kDebugMode) print(_lastError);
       return null;
     }
   }
 
-  /// Groq — бесплатно, очень быстро. Llama 3.2 Vision.
+  /// Groq — бесплатно, очень быстро. Llama 4 Scout Vision.
   /// https://console.groq.com/keys
+  /// Note: Groq vision models не поддерживают response_format=json_object,
+  /// поэтому парсим JSON из текста.
   Future<Map<String, dynamic>?> _callGroqVision(String base64Image, String prompt) async {
     final apiKey = LocalStorage.getSetting('groq_api_key', defaultValue: '') as String;
-    if (apiKey.isEmpty) return null;
+    if (apiKey.isEmpty) {
+      _lastError = 'Groq API ключ не задан. Откройте Настройки → AI-сканер → Groq.';
+      return null;
+    }
+
+    final model = LocalStorage.getSetting(
+      'groq_model',
+      defaultValue: 'meta-llama/llama-4-scout-17b-16e-instruct',
+    ) as String;
 
     try {
       final response = await http.post(
@@ -173,12 +201,15 @@ class FoodRecognitionService {
           'Authorization': 'Bearer $apiKey',
         },
         body: jsonEncode({
-          'model': 'meta-llama/llama-4-scout-17b-16e-instruct',
+          'model': model,
           'messages': [
             {
               'role': 'user',
               'content': [
-                {'type': 'text', 'text': prompt},
+                {
+                  'type': 'text',
+                  'text': '$prompt\n\nОтветь ТОЛЬКО валидным JSON без markdown.',
+                },
                 {
                   'type': 'image_url',
                   'image_url': {'url': 'data:image/jpeg;base64,$base64Image'},
@@ -186,24 +217,43 @@ class FoodRecognitionService {
               ],
             },
           ],
-          'response_format': {'type': 'json_object'},
           'max_tokens': 800,
           'temperature': 0.2,
         }),
       ).timeout(const Duration(seconds: 30));
 
       if (response.statusCode != 200) {
-        if (kDebugMode) print('Groq ${response.statusCode}: ${response.body}');
+        final body = utf8.decode(response.bodyBytes);
+        _lastError = 'Groq ${response.statusCode}: ${_shortError(body)}';
+        if (kDebugMode) print(_lastError);
         return null;
       }
 
       final data = jsonDecode(utf8.decode(response.bodyBytes));
       final text = data['choices']?[0]?['message']?['content'] as String?;
-      if (text == null) return null;
-      return _parseJsonFromText(text);
+      if (text == null) {
+        _lastError = 'Groq: пустой ответ';
+        return null;
+      }
+      final parsed = _parseJsonFromText(text);
+      if (parsed == null) {
+        _lastError = 'Groq вернул не-JSON: ${text.substring(0, text.length.clamp(0, 100))}';
+      }
+      return parsed;
     } catch (e) {
-      if (kDebugMode) print('Groq error: $e');
+      _lastError = 'Groq error: $e';
+      if (kDebugMode) print(_lastError);
       return null;
+    }
+  }
+
+  String _shortError(String body) {
+    try {
+      final j = jsonDecode(body);
+      final msg = j['error']?['message'] ?? j['message'] ?? body;
+      return msg.toString().substring(0, msg.toString().length.clamp(0, 200));
+    } catch (_) {
+      return body.substring(0, body.length.clamp(0, 200));
     }
   }
 
