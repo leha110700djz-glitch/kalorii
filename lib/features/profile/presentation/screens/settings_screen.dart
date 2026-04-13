@@ -15,6 +15,8 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   late List<String> _order;
   late Map<String, bool> _enabled;
+  final TextEditingController _geminiKeyController = TextEditingController();
+  bool _obscureKey = true;
 
   static const _allMetrics = <String, _MetricMeta>{
     'calories': _MetricMeta('Калории', Icons.local_fire_department_rounded, AppTheme.calorieColor),
@@ -44,6 +46,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _enabled = {
       for (final k in _allMetrics.keys) k: (rawEnabled[k] as bool?) ?? true,
     };
+
+    _geminiKeyController.text = LocalStorage.getSetting('gemini_api_key', defaultValue: '') as String;
+  }
+
+  @override
+  void dispose() {
+    _geminiKeyController.dispose();
+    super.dispose();
   }
 
   Future<void> _persist() async {
@@ -136,6 +146,64 @@ class _SettingsScreenState extends State<SettingsScreen> {
               subtitle: Text('Упоминания и сообщения', style: TextStyle(color: AppTheme.getTextMuted(context), fontSize: 12)),
               trailing: Icon(Icons.chevron_right_rounded, color: AppTheme.getTextMuted(context)),
               onTap: () => context.push('/settings/permissions'),
+            ),
+          ),
+          const SizedBox(height: 18),
+          _sectionHeader('AI-сканер',
+              'Введите свой Gemini API ключ для работы сканера еды и этикеток.\nПолучить: https://aistudio.google.com/apikey (бесплатно).'),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: AppTheme.getCardColor(context),
+              borderRadius: BorderRadius.circular(AppTheme.radiusXl),
+              border: Border.all(color: AppTheme.getBorderColor(context)),
+              boxShadow: AppTheme.shadowSm,
+            ),
+            child: Column(
+              children: [
+                TextField(
+                  controller: _geminiKeyController,
+                  obscureText: _obscureKey,
+                  decoration: InputDecoration(
+                    labelText: 'Gemini API ключ',
+                    hintText: 'AIzaSy...',
+                    prefixIcon: const Icon(Icons.vpn_key_rounded, size: 20),
+                    suffixIcon: IconButton(
+                      icon: Icon(_obscureKey ? Icons.visibility : Icons.visibility_off, size: 18),
+                      onPressed: () => setState(() => _obscureKey = !_obscureKey),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: () async {
+                          await LocalStorage.setSetting('gemini_api_key', _geminiKeyController.text.trim());
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Ключ сохранён. Сканер готов к работе.')),
+                            );
+                          }
+                        },
+                        icon: const Icon(Icons.save_rounded, size: 18),
+                        label: const Text('Сохранить'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton(
+                      onPressed: () async {
+                        _geminiKeyController.clear();
+                        await LocalStorage.setSetting('gemini_api_key', '');
+                        if (mounted) setState(() {});
+                      },
+                      child: const Text('Очистить'),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 18),

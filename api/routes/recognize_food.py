@@ -24,9 +24,28 @@ from pydantic import BaseModel, Field
 from PIL import Image
 from io import BytesIO
 
-from services.clip_food_recognizer import get_recognizer
-from services.yolo_food_recognizer import get_yolo_recognizer, yolo_weights_available, resolve_yolo_weights_path
+try:
+    from services.clip_food_recognizer import get_recognizer
+    _CLIP_AVAILABLE = True
+except Exception:
+    _CLIP_AVAILABLE = False
+    def get_recognizer():  # type: ignore
+        return None
+
+try:
+    from services.yolo_food_recognizer import get_yolo_recognizer, yolo_weights_available, resolve_yolo_weights_path
+    _YOLO_AVAILABLE = True
+except Exception:
+    _YOLO_AVAILABLE = False
+    def get_yolo_recognizer():  # type: ignore
+        return None
+    def yolo_weights_available(path=None):  # type: ignore
+        return False
+    def resolve_yolo_weights_path():  # type: ignore
+        return None
+
 from services.food_matcher import match_food
+from services.vision_recognizer import recognize_food_via_vision, vision_available
 from db import get_db
 from auth import get_optional_user
 from services.subscription_state import is_subscription_active, normalize_subscription_state
@@ -170,8 +189,41 @@ async def recognize_food_legacy(
     out: List[RecognizeFoodPrediction] = []
     weights_path = resolve_yolo_weights_path()
 
-    # Preferred: YOLO weights trained on prepared labeled datasets (YOLO/COCO exports).
-    if yolo_weights_available():
+    # Priority 1: Vision API (Gemini/OpenAI) — works without any ML deps.
+    # This is the default for production deployments.
+    if vision_available():
+        try:
+            vision_preds = await recognize_food_via_vision(image_b64)
+            if vision_preds:
+                for p in vision_preds[:max_results]:
+                    out.append(
+                        RecognizeFoodPrediction(
+                            food_name=p["food_name"],
+                            confidence=float(p["confidence"]),
+                            calories=float(p["calories"]),
+                            proteins=float(p["proteins"]),
+                            fats=float(p["fats"]),
+                            carbs=float(p["carbs"]),
+                            portion=int(p["portion"]),
+                            emoji=p.get("emoji", "🍽️"),
+                            category=p.get("category", "other"),
+                            ai_engine="vision",
+                            yolo_label=None,
+                            used_clip_fallback=False,
+                        )
+                    )
+                return RecognizeFoodResponse(
+                    predictions=out,
+                    engine="vision",
+                    yolo_weights_path=weights_path,
+                    yolo_weights_available=bool(yolo_weights_available(weights_path)),
+                )
+        except Exception:
+            # fall through to YOLO/CLIP
+            pass
+
+    # Priority 2: YOLO weights trained on prepared labeled datasets (YOLO/COCO exports).
+    if _YOLO_AVAILABLE and yolo_weights_available():
         yolo = get_yolo_recognizer()
         detections = yolo.predict(image=image, top_k=max_results)
         clip = get_recognizer()

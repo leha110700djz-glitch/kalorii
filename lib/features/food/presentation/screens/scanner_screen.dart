@@ -437,6 +437,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
 
   Widget _buildResults(bool isDark) {
     if (_results != null && _results!.isEmpty) {
+      final hasKey = (LocalStorage.getSetting('gemini_api_key', defaultValue: '') as String).isNotEmpty;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -451,23 +452,33 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
                 child: const Icon(Icons.info_outline, color: AppTheme.warning, size: 16),
               ),
               const SizedBox(width: 10),
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'Не удалось уверенно определить блюдо',
-                  style: TextStyle(
-                    color: AppTheme.warning,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  hasKey ? 'Не удалось определить блюдо' : 'Сканер не настроен',
+                  style: const TextStyle(color: AppTheme.warning, fontWeight: FontWeight.w600),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 12),
           Text(
-            'Попробуйте перефотографировать (лучше свет, ближе к продукту) или добавьте продукт вручную.',
+            hasKey
+                ? 'Попробуйте перефотографировать (лучше свет, ближе к продукту) или добавьте продукт вручную.'
+                : 'Добавьте бесплатный Gemini API ключ в Настройках, чтобы AI-сканер заработал. Ключ можно получить на aistudio.google.com/apikey за 30 секунд.',
             style: TextStyle(color: AppTheme.getTextMuted(context), fontSize: 13),
           ),
           const SizedBox(height: 16),
+          if (!hasKey)
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: () => context.push('/settings'),
+                icon: const Icon(Icons.settings_rounded),
+                label: const Text('Открыть настройки'),
+                style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
+              ),
+            ),
+          if (!hasKey) const SizedBox(height: 8),
           Row(
             children: [
               Expanded(
@@ -493,9 +504,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
                   onPressed: () => context.push('/add-food'),
                   icon: const Icon(Icons.edit),
                   label: const Text('Вручную'),
-                  style: ElevatedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                  ),
+                  style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
                 ),
               ),
             ],

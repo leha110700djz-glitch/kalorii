@@ -20,7 +20,8 @@ class FoodRecognitionService {
     _isModelLoaded = true;
   }
 
-  /// Распознавание еды по байтам изображения
+  /// Распознавание еды по байтам изображения.
+  /// Порядок: backend → прямой Gemini API (если есть ключ в настройках) → пусто.
   Future<List<Map<String, dynamic>>> recognizeFood(Uint8List imageBytes, {String? cacheKey}) async {
     if (!_isModelLoaded) {
       await loadModel();
@@ -31,6 +32,7 @@ class FoodRecognitionService {
       return _cache[key]!;
     }
 
+    // 1. Try backend AI
     try {
       final results = await _recognizeWithBackendAI(imageBytes);
       if (results != null && results.isNotEmpty) {
@@ -38,12 +40,109 @@ class FoodRecognitionService {
         return results;
       }
     } catch (e) {
-      if (kDebugMode) {
-        print('Backend AI unavailable: $e');
+      if (kDebugMode) print('Backend AI unavailable: $e');
+    }
+
+    // 2. Fallback: direct Gemini Vision API (user-provided key)
+    try {
+      final results = await _recognizeWithGemini(imageBytes);
+      if (results != null && results.isNotEmpty) {
+        _cache[key] = results;
+        return results;
       }
+    } catch (e) {
+      if (kDebugMode) print('Gemini Vision unavailable: $e');
     }
 
     return [];
+  }
+
+  /// Direct Gemini Vision API call (requires gemini_api_key in settings).
+  Future<List<Map<String, dynamic>>?> _recognizeWithGemini(Uint8List imageBytes) async {
+    final apiKey = LocalStorage.getSetting('gemini_api_key', defaultValue: '') as String;
+    if (apiKey.isEmpty) return null;
+
+    final base64Image = base64Encode(imageBytes);
+    const systemPrompt =
+        'Ты — эксперт-нутрициолог. Проанализируй фото еды и определи блюдо. '
+        'Верни СТРОГО валидный JSON без markdown, без комментариев. Формат: '
+        '{"predictions":[{"food_name":"название","calories":кал_на_100г,'
+        '"proteins":белки_на_100г,"fats":жиры_на_100г,"carbs":углеводы_на_100г,'
+        '"portion":вес_порции_г,"confidence":0_до_100,"emoji":"🍽️",'
+        '"category":"meat|fish|vegetables|fruits|grains|dairy|sweets|drinks|fastfood|other"}]}. '
+        'Название на русском. Возвращай 1-3 наиболее вероятных варианта.';
+
+    final url = Uri.parse(
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=$apiKey',
+    );
+
+    final response = await http.post(
+      url,
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'contents': [
+          {
+            'parts': [
+              {'text': systemPrompt},
+              {
+                'inline_data': {'mime_type': 'image/jpeg', 'data': base64Image},
+              },
+            ],
+          }
+        ],
+        'generationConfig': {
+          'temperature': 0.2,
+          'maxOutputTokens': 800,
+          'responseMimeType': 'application/json',
+        },
+      }),
+    ).timeout(const Duration(seconds: 30));
+
+    if (response.statusCode != 200) return null;
+
+    final data = jsonDecode(response.body);
+    final text = data['candidates']?[0]?['content']?['parts']?[0]?['text'] as String?;
+    if (text == null || text.isEmpty) return null;
+
+    final parsed = _parseJsonFromText(text);
+    if (parsed == null) return null;
+
+    final List<dynamic> preds = parsed['predictions'] as List? ?? [];
+    return preds.map((p) {
+      final pm = p as Map<String, dynamic>;
+      final cat = (pm['category'] ?? 'other').toString();
+      return {
+        'name': pm['food_name'] ?? 'Неизвестно',
+        'calories': (pm['calories'] as num?)?.toDouble() ?? 150.0,
+        'proteins': (pm['proteins'] as num?)?.toDouble() ?? 8.0,
+        'fats': (pm['fats'] as num?)?.toDouble() ?? 5.0,
+        'carbs': (pm['carbs'] as num?)?.toDouble() ?? 15.0,
+        'portion': (pm['portion'] as num?)?.toInt() ?? 100,
+        'confidence': ((pm['confidence'] as num?)?.toInt() ?? 75).clamp(0, 100),
+        'emoji': pm['emoji'] ?? '🍽️',
+        'category': cat,
+        'icon': FoodIcon.assetForCategory(cat),
+        'ai_source': 'gemini_direct',
+      };
+    }).toList();
+  }
+
+  Map<String, dynamic>? _parseJsonFromText(String text) {
+    var t = text.trim();
+    // Strip markdown code fences
+    t = t.replaceAll(RegExp(r'^```(?:json)?\s*', multiLine: false), '');
+    t = t.replaceAll(RegExp(r'\s*```$', multiLine: false), '');
+    try {
+      return jsonDecode(t) as Map<String, dynamic>;
+    } catch (_) {}
+    // Try to find first {...} block
+    final match = RegExp(r'\{.*\}', dotAll: true).firstMatch(text);
+    if (match != null) {
+      try {
+        return jsonDecode(match.group(0)!) as Map<String, dynamic>;
+      } catch (_) {}
+    }
+    return null;
   }
 
   Future<List<Map<String, dynamic>>?> _recognizeWithBackendAI(Uint8List imageBytes) async {
@@ -106,8 +205,9 @@ class FoodRecognitionService {
     return null;
   }
 
-  /// Сканирование этикетки (отправляет на OCR)
+  /// Сканирование этикетки (backend OCR + Gemini fallback)
   Future<Map<String, dynamic>?> scanNutritionLabel(Uint8List imageBytes) async {
+    // 1. Backend
     try {
       final base64Image = base64Encode(imageBytes);
       final token = await LocalStorage.getToken();
@@ -122,12 +222,74 @@ class FoodRecognitionService {
       ).timeout(const Duration(seconds: 15));
 
       if (response.statusCode == 200) {
-        return jsonDecode(response.body) as Map<String, dynamic>;
+        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        if ((data['confidence'] as num?)?.toInt() != 0) return data;
       }
     } catch (e) {
-      if (kDebugMode) {
-        print('Label scan error: $e');
-      }
+      if (kDebugMode) print('Label scan backend error: $e');
+    }
+
+    // 2. Direct Gemini fallback
+    final apiKey = LocalStorage.getSetting('gemini_api_key', defaultValue: '') as String;
+    if (apiKey.isEmpty) return null;
+
+    try {
+      final base64Image = base64Encode(imageBytes);
+      const systemPrompt =
+          'Проанализируй фото этикетки продукта. Найди КБЖУ на 100г. '
+          'Верни СТРОГО валидный JSON без markdown: '
+          '{"name":"название","calories":X,"proteins":X,"fats":X,"carbs":X,'
+          '"portion":100,"confidence":0_до_100,"category":"other","emoji":"🏷️"}. '
+          'Если данные не читаются — confidence=0.';
+
+      final url = Uri.parse(
+        'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=$apiKey',
+      );
+      final response = await http.post(
+        url,
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'contents': [
+            {
+              'parts': [
+                {'text': systemPrompt},
+                {
+                  'inline_data': {'mime_type': 'image/jpeg', 'data': base64Image},
+                },
+              ],
+            }
+          ],
+          'generationConfig': {
+            'temperature': 0.1,
+            'maxOutputTokens': 400,
+            'responseMimeType': 'application/json',
+          },
+        }),
+      ).timeout(const Duration(seconds: 30));
+
+      if (response.statusCode != 200) return null;
+      final data = jsonDecode(response.body);
+      final text = data['candidates']?[0]?['content']?['parts']?[0]?['text'] as String?;
+      if (text == null) return null;
+
+      final parsed = _parseJsonFromText(text);
+      if (parsed == null) return null;
+
+      final cat = (parsed['category'] ?? 'other').toString();
+      return {
+        'name': parsed['name'] ?? 'Продукт с этикетки',
+        'calories': (parsed['calories'] as num?)?.toDouble() ?? 0.0,
+        'proteins': (parsed['proteins'] as num?)?.toDouble() ?? 0.0,
+        'fats': (parsed['fats'] as num?)?.toDouble() ?? 0.0,
+        'carbs': (parsed['carbs'] as num?)?.toDouble() ?? 0.0,
+        'portion': (parsed['portion'] as num?)?.toInt() ?? 100,
+        'confidence': ((parsed['confidence'] as num?)?.toInt() ?? 70).clamp(0, 100),
+        'category': cat,
+        'icon': FoodIcon.assetForCategory(cat),
+        'emoji': parsed['emoji'] ?? '🏷️',
+      };
+    } catch (e) {
+      if (kDebugMode) print('Gemini label scan error: $e');
     }
     return null;
   }
