@@ -1,6 +1,7 @@
 """
 FastAPI application entry point for Vercel
 """
+import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
@@ -30,14 +31,27 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-# CORS middleware
+# CORS middleware — origins configurable via CORS_ORIGINS env var
+# Set CORS_ORIGINS to a comma-separated list of allowed origins in production,
+# e.g. CORS_ORIGINS=https://app.kalorii.ru,https://kalorii.ru
+# Default: * (allow all, suitable for development only)
+_cors_origins_raw = os.getenv("CORS_ORIGINS", "*")
+_cors_origins = (
+    ["*"] if _cors_origins_raw.strip() == "*"
+    else [o.strip() for o in _cors_origins_raw.split(",") if o.strip()]
+)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # In production, specify exact origins
+    allow_origins=_cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Rate limiting: In production, use gunicorn behind nginx with
+# nginx's limit_req_zone / limit_req directives for request rate limiting.
+# For app-level rate limiting, consider slowapi or fastapi-limiter with Redis.
 
 # Include routers
 app.include_router(auth.router, prefix="/api/auth", tags=["auth"])

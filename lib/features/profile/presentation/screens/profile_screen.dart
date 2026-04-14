@@ -470,7 +470,7 @@ class ProfileScreen extends ConsumerWidget {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Удалить аккаунт?'),
-        content: const Text('Это действие удалит профиль и данные. Отменить будет невозможно.'),
+        content: const Text('Вы уверены? Все данные будут удалены безвозвратно.'),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppTheme.radiusLg),
         ),

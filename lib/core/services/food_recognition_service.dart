@@ -340,9 +340,12 @@ class FoodRecognitionService {
           'image': base64Image,
           'max_results': 3,
         }),
-      ).timeout(const Duration(seconds: 10));
+      ).timeout(const Duration(seconds: 20));
 
-      if (response.statusCode == 402) return [];
+      if (response.statusCode == 402) {
+        _lastError = 'Backend: лимит запросов исчерпан (402)';
+        return [];
+      }
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -376,7 +379,12 @@ class FoodRecognitionService {
           };
         }).toList();
       }
+      if (response.statusCode != 200) {
+        _lastError = 'Backend: ошибка ${response.statusCode}';
+        if (kDebugMode) print('Backend AI status: ${response.statusCode}');
+      }
     } catch (e) {
+      _lastError = 'Backend AI: $e';
       if (kDebugMode) {
         print('Backend AI error: $e');
       }
@@ -399,13 +407,14 @@ class FoodRecognitionService {
           if (token != null) 'Authorization': 'Bearer $token',
         },
         body: jsonEncode({'image': base64Image}),
-      ).timeout(const Duration(seconds: 15));
+      ).timeout(const Duration(seconds: 20));
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
         if ((data['confidence'] as num?)?.toInt() != 0) return data;
       }
     } catch (e) {
+      _lastError = 'Label scan backend: $e';
       if (kDebugMode) print('Label scan backend error: $e');
     }
 

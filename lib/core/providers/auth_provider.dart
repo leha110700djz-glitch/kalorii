@@ -137,9 +137,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<bool> deleteAccount() async {
     state = state.copyWith(isLoading: true, error: null);
     try {
-      await ApiClient.deleteJson('/user/account');
-      await LocalStorage.deleteToken();
-      await LocalStorage.deleteUser();
+      await ApiClient.deleteJson('/auth/delete-account');
+      await LocalStorage.clearAll();
       state = const AuthState();
       return true;
     } catch (e) {

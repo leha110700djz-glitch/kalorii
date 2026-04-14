@@ -3,11 +3,11 @@ Authentication routes
 """
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import select, delete
 from datetime import timedelta
 
 from db import get_db
-from models import User, Subscription
+from models import User, Subscription, FoodEntry, WaterEntry
 from schemas import UserRegister, UserLogin, Token, UserProfile
 from auth import (
     get_password_hash, 
@@ -137,5 +137,26 @@ async def refresh_token(current_user: User = Depends(get_current_user)):
         expires_delta=timedelta(hours=ACCESS_TOKEN_EXPIRE_HOURS)
     )
     return Token(access_token=access_token)
+
+
+@router.delete("/delete-account")
+async def delete_account(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """Delete user account and all associated data (Apple App Store requirement)"""
+    user_id = current_user.id
+
+    # Delete subscriptions
+    await db.execute(delete(Subscription).where(Subscription.user_id == user_id))
+    # Delete food entries
+    await db.execute(delete(FoodEntry).where(FoodEntry.user_id == user_id))
+    # Delete water entries
+    await db.execute(delete(WaterEntry).where(WaterEntry.user_id == user_id))
+    # Delete user record
+    await db.execute(delete(User).where(User.id == user_id))
+
+    await db.commit()
+    return {"message": "Account deleted"}
 
 

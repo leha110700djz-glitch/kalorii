@@ -1,11 +1,7 @@
 """
-Vision-API based food recognizer (Gemini / OpenAI Vision).
-
-Works without any ML dependencies — just needs an API key in env:
-  GEMINI_API_KEY or OPENAI_API_KEY
-
-Recognizes food from image and returns structured КБЖУ data in Russian.
-Falls back gracefully if no keys are set.
+Vision-API food recognizer — server-side.
+Uses Groq (free, fast, works from RU), Gemini, or OpenAI.
+API keys come from env vars — users never enter them.
 """
 
 from __future__ import annotations
@@ -20,14 +16,19 @@ import httpx
 
 
 SYSTEM_PROMPT_RU = (
-    "Ты — эксперт-нутрициолог. Проанализируй фото еды и определи блюдо.\n"
-    "Верни СТРОГО валидный JSON без markdown, без ```json обёрток, без комментариев.\n"
-    "Формат:\n"
+    "Ты — эксперт-нутрициолог. Проанализируй фото еды.\n"
+    "Шаги:\n"
+    "1) Определи блюдо (название на русском)\n"
+    "2) Оцени ВИДИМУЮ массу порции на фото в граммах по размеру относительно тарелки/приборов. "
+    "Если видишь несколько штук — посчитай и умножь на типичный вес одной.\n"
+    "3) Верни КБЖУ на 100г (справочные).\n\n"
+    "Верни СТРОГО валидный JSON без markdown:\n"
     '{"predictions":[{"food_name":"название","calories":кал_на_100г,'
     '"proteins":белки_на_100г,"fats":жиры_на_100г,"carbs":углеводы_на_100г,'
-    '"portion":ориентировочный_вес_порции_г,"confidence":0_до_100,'
-    '"emoji":"🍝","category":"meat|fish|vegetables|fruits|grains|dairy|sweets|drinks|fastfood|other"}]}\n'
-    "Название на русском. Возвращай 1-3 наиболее вероятных варианта."
+    '"portion":видимая_масса_г,"portion_note":"объяснение оценки массы",'
+    '"confidence":0_до_100,"emoji":"🍽️",'
+    '"category":"meat|fish|vegetables|fruits|grains|dairy|sweets|drinks|fastfood|other"}]}\n'
+    "Возвращай 1-3 варианта."
 )
 
 LABEL_SYSTEM_PROMPT_RU = (
@@ -35,23 +36,19 @@ LABEL_SYSTEM_PROMPT_RU = (
     "Верни СТРОГО валидный JSON без markdown:\n"
     '{"name":"название продукта","calories":X,"proteins":X,"fats":X,"carbs":X,'
     '"portion":100,"confidence":0_до_100,"category":"other"}\n'
-    "Если данные не читаются — confidence ставь 0."
+    "Если данные не читаются — confidence=0."
 )
 
 
 def _parse_json_from_text(text: str) -> Optional[dict]:
-    """Extract JSON from AI response, even if wrapped in markdown."""
     if not text:
         return None
-    # Strip markdown code fences
     text = re.sub(r"^```(?:json)?\s*", "", text.strip())
     text = re.sub(r"\s*```$", "", text)
-    # Try direct parse
     try:
         return json.loads(text)
     except Exception:
         pass
-    # Try to find first {...} block
     match = re.search(r"\{.*\}", text, re.DOTALL)
     if match:
         try:
@@ -59,6 +56,49 @@ def _parse_json_from_text(text: str) -> Optional[dict]:
         except Exception:
             return None
     return None
+
+
+async def _call_groq_vision(image_b64: str, system_prompt: str) -> Optional[dict]:
+    """Groq — free, fastest, works from Russia."""
+    api_key = os.getenv("GROQ_API_KEY", "").strip()
+    if not api_key:
+        return None
+
+    model = os.getenv("GROQ_MODEL", "meta-llama/llama-4-scout-17b-16e-instruct")
+
+    try:
+        async with httpx.AsyncClient(timeout=30) as client:
+            resp = await client.post(
+                "https://api.groq.com/openai/v1/chat/completions",
+                headers={
+                    "Authorization": f"Bearer {api_key}",
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "model": model,
+                    "messages": [
+                        {
+                            "role": "user",
+                            "content": [
+                                {"type": "text", "text": system_prompt + "\n\nОтветь ТОЛЬКО JSON."},
+                                {
+                                    "type": "image_url",
+                                    "image_url": {"url": f"data:image/jpeg;base64,{image_b64}"},
+                                },
+                            ],
+                        }
+                    ],
+                    "max_tokens": 800,
+                    "temperature": 0.2,
+                },
+            )
+            if resp.status_code != 200:
+                return None
+            data = resp.json()
+            text = data["choices"][0]["message"]["content"]
+            return _parse_json_from_text(text)
+    except Exception:
+        return None
 
 
 async def _call_gemini_vision(image_b64: str, system_prompt: str) -> Optional[dict]:
@@ -137,21 +177,67 @@ async def _call_openai_vision(image_b64: str, system_prompt: str) -> Optional[di
         return None
 
 
+async def _call_openrouter_vision(image_b64: str, system_prompt: str) -> Optional[dict]:
+    """OpenRouter — works from Russia, unified API to all models."""
+    api_key = os.getenv("OPENROUTER_API_KEY", "").strip()
+    if not api_key:
+        return None
+
+    model = os.getenv("OPENROUTER_MODEL", "google/gemini-2.0-flash-exp:free")
+
+    try:
+        async with httpx.AsyncClient(timeout=45) as client:
+            resp = await client.post(
+                "https://openrouter.ai/api/v1/chat/completions",
+                headers={
+                    "Authorization": f"Bearer {api_key}",
+                    "Content-Type": "application/json",
+                    "HTTP-Referer": "https://kalorii.app",
+                    "X-Title": "Kalorii",
+                },
+                json={
+                    "model": model,
+                    "messages": [
+                        {
+                            "role": "user",
+                            "content": [
+                                {"type": "text", "text": system_prompt},
+                                {
+                                    "type": "image_url",
+                                    "image_url": {"url": f"data:image/jpeg;base64,{image_b64}"},
+                                },
+                            ],
+                        }
+                    ],
+                    "response_format": {"type": "json_object"},
+                    "max_tokens": 800,
+                    "temperature": 0.2,
+                },
+            )
+            if resp.status_code != 200:
+                return None
+            data = resp.json()
+            text = data["choices"][0]["message"]["content"]
+            return _parse_json_from_text(text)
+    except Exception:
+        return None
+
+
 async def recognize_food_via_vision(image_b64: str) -> Optional[List[Dict[str, Any]]]:
     """
-    Recognize food using Gemini or OpenAI Vision.
-    Returns a list of predictions or None if no vision API is configured.
+    Recognize food. Priority: Groq > OpenRouter > Gemini > OpenAI.
+    Groq and OpenRouter work from Russia without VPN.
     """
-    # Try Gemini first (free tier), fall back to OpenAI
-    result = await _call_gemini_vision(image_b64, SYSTEM_PROMPT_RU)
-    if not result:
-        result = await _call_openai_vision(image_b64, SYSTEM_PROMPT_RU)
+    result = None
+    for caller in [_call_groq_vision, _call_openrouter_vision, _call_gemini_vision, _call_openai_vision]:
+        result = await caller(image_b64, SYSTEM_PROMPT_RU)
+        if result:
+            break
 
     if not result:
         return None
 
     preds = result.get("predictions") or []
-    # Sanitize & clamp values
     out: List[Dict[str, Any]] = []
     for p in preds[:3]:
         try:
@@ -163,6 +249,7 @@ async def recognize_food_via_vision(image_b64: str) -> Optional[List[Dict[str, A
                 "fats": float(p.get("fats", 5) or 5),
                 "carbs": float(p.get("carbs", 15) or 15),
                 "portion": int(p.get("portion", 100) or 100),
+                "portion_note": str(p.get("portion_note", ""))[:200],
                 "emoji": str(p.get("emoji", "🍽️"))[:4],
                 "category": str(p.get("category", "other"))[:30],
             })
@@ -172,13 +259,12 @@ async def recognize_food_via_vision(image_b64: str) -> Optional[List[Dict[str, A
 
 
 async def scan_label_via_vision(image_b64: str) -> Optional[Dict[str, Any]]:
-    """
-    Scan nutrition label using Vision API.
-    Returns structured nutrition data or None.
-    """
-    result = await _call_gemini_vision(image_b64, LABEL_SYSTEM_PROMPT_RU)
-    if not result:
-        result = await _call_openai_vision(image_b64, LABEL_SYSTEM_PROMPT_RU)
+    """Scan nutrition label. Same priority chain."""
+    result = None
+    for caller in [_call_groq_vision, _call_openrouter_vision, _call_gemini_vision, _call_openai_vision]:
+        result = await caller(image_b64, LABEL_SYSTEM_PROMPT_RU)
+        if result:
+            break
 
     if not result:
         return None
@@ -201,5 +287,8 @@ async def scan_label_via_vision(image_b64: str) -> Optional[Dict[str, Any]]:
 def vision_available() -> bool:
     """Check if any vision API key is configured."""
     return bool(
-        os.getenv("GEMINI_API_KEY", "").strip() or os.getenv("OPENAI_API_KEY", "").strip()
+        os.getenv("GROQ_API_KEY", "").strip()
+        or os.getenv("OPENROUTER_API_KEY", "").strip()
+        or os.getenv("GEMINI_API_KEY", "").strip()
+        or os.getenv("OPENAI_API_KEY", "").strip()
     )
