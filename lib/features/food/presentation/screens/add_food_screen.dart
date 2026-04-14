@@ -7,6 +7,7 @@ import 'package:speech_to_text/speech_to_text.dart' as stt;
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/food_icon.dart';
 import '../../../../core/widgets/app_icon_badge.dart';
+import '../../../../core/widgets/network_food_image.dart';
 import '../../../home/providers/nutrition_provider.dart';
 import '../../data/food_database.dart';
 import '../../../../core/storage/local_storage.dart';
@@ -412,21 +413,13 @@ class _FoodCard extends StatelessWidget {
         ),
         child: Row(
           children: [
-            // Emoji container
-            Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                color: isDark ? AppTheme.elevatedColorDark : AppTheme.elevatedColor,
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Center(
-                child: FoodIcon(
-                  category: food['category']?.toString(),
-                  size: 26,
-                  withBackground: false,
-                ),
-              ),
+            // Food image
+            NetworkFoodImage(
+              name: food['name']?.toString() ?? '',
+              category: food['category']?.toString(),
+              emoji: food['emoji']?.toString(),
+              size: 52,
+              borderRadius: 14,
             ),
             const SizedBox(width: 14),
             
@@ -606,20 +599,12 @@ class _PortionSheetState extends State<_PortionSheet> {
           // Food info
           Row(
             children: [
-              Container(
-                width: 72,
-                height: 72,
-                decoration: BoxDecoration(
-                  color: isDark ? AppTheme.elevatedColorDark : AppTheme.elevatedColor,
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: Center(
-                  child: FoodIcon(
-                    category: widget.food['category']?.toString(),
-                    size: 36,
-                    withBackground: false,
-                  ),
-                ),
+              NetworkFoodImage(
+                name: widget.food['name']?.toString() ?? '',
+                category: widget.food['category']?.toString(),
+                emoji: widget.food['emoji']?.toString(),
+                size: 72,
+                borderRadius: 18,
               ),
               const SizedBox(width: 18),
               Expanded(
